@@ -1,65 +1,291 @@
+/* =====================================================================
+   Boggle — адаптивная вёрстка для планшетов 8–12″ (приоритет) и ноутбуков.
+
+   Вся геометрия поля выводится из одной переменной --cell — размера клетки.
+   Клетка ограничена одновременно шириной и высотой экрана, поэтому поле 4×4
+   всегда помещается целиком, а буквы получаются максимально крупными для
+   конкретного экрана.
+
+   • Портрет: одна колонка — логотип → поле → таймер → СТОП → кнопка.
+   • Альбомная ориентация (от 640px): поле слева (на всю высоту экрана),
+     логотип и элементы управления — колонкой справа. Буквы здесь самые
+     крупные, а по вертикали ничего не тратится на логотип.
+
+   Разметка одна и та же: .panel — колонка с логотипом и управлением.
+   В портрете она «растворяется» (display: contents), и её содержимое
+   встаёт в общую колонку в нужном порядке (order).
+   ===================================================================== */
+
+:root {
+    --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+    /* Поле = 4 клетки + 5 промежутков по 0.07 клетки = 4.35 клетки */
+    --board-units: 4.35;
+    --tile-gap: 0.07;
+    /* Пропорции логотипа (300 × 116) — нужны, чтобы резервировать высоту */
+    --logo-ratio: 2.5862;
+
+    --wrap-pad: clamp(12px, 1.8vh, 28px);
+    --wrap-pad: clamp(12px, 1.8dvh, 28px);
+    --stack-gap: clamp(10px, 2vh, 26px);
+    --stack-gap: clamp(10px, 2dvh, 26px);
+    --col-gap: clamp(16px, 3vw, 56px);
+    --panel-w: clamp(150px, 22vw, 260px);
+    --logo-w: clamp(96px, 26vw, 180px);
+
+    /* Размеры таймера и кнопки. Заданы от высоты экрана, а не от --cell:
+       иначе получился бы циклическая зависимость, ведь высота клетки сама
+       вычисляется с учётом этих элементов. */
+    --readout: clamp(28px, 4.6vh, 56px);
+    --btn-h: clamp(48px, 7.6vh, 64px);
+
+    /* Ширина и шрифт кнопки подобраны так, чтобы самый длинный текст
+       («ОСТАНОВИТЬ») гарантированно помещался. При шрифте 1px эта надпись
+       занимает ~7.33px, поэтому отношение шрифта к ширине держим ≤ 0.15/1.5 —
+       остаётся ~27% запаса на разницу системных шрифтов. */
+    --btn-w: min(100%, clamp(190px, calc(var(--cell) * 1.5), 320px));
+    --btn-font: clamp(16px, calc(var(--cell) * 0.15), 26px);
+
+    /* Высота клетки по ширине экрана (с запасом 4%) */
+    --cell-w: calc((96vw - 2 * var(--wrap-pad)) / var(--board-units));
+
+    /* Вертикальные накладные расходы колонки: отступы, логотип, промежутки,
+       таймер и — на случай состояния «СТОП» — надпись и кнопка. Состояние
+       «СТОП» самое высокое, поэтому бюджет считаем именно по нему. */
+    --v-overhead: calc(
+        2 * var(--wrap-pad)
+        + var(--logo-w) / var(--logo-ratio)
+        + 4 * var(--stack-gap)
+        + var(--readout)
+        + 2 * var(--btn-h)
+        + 8px
+    );
+
+    --cell-h: calc((100vh - var(--v-overhead)) / var(--board-units));
+    --cell-h: calc((100dvh - var(--v-overhead)) / var(--board-units));
+    --cell: max(44px, min(var(--cell-w), var(--cell-h), 200px));
+
+    --gap: calc(var(--cell) * var(--tile-gap));
+    --radius: calc(var(--cell) * 0.1);
+}
+
+body {
+    /* Планшет не должен «тянуться»/прокручиваться во время игры */
+    overscroll-behavior: none;
+    overflow-x: hidden;
+}
+
 .wrapper {
-    width: 100%;
-    height: 100dvh;
+    box-sizing: border-box;
+    min-height: 100vh;
+    min-height: 100dvh;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 30px;
+    gap: var(--stack-gap);
+    padding: var(--wrap-pad);
+    font-family: var(--font-ui);
 }
 
-.logo{
-    width: 160px;
+/* Колонка с логотипом и управлением */
+.panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--stack-gap);
 }
 
+/* --- Логотип --- */
+.logo {
+    width: var(--logo-w);
+    line-height: 0;
+}
+
+.logo img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+/* --- Игровое поле --- */
 .board {
-    width: auto;
-    display: inline-grid;
-    grid-template-columns: repeat(4, 1fr);
-    grid-template-rows: repeat(4, 1fr);
-    gap: 6px;
-    font-family: "Google Sans", sans-serif;
-    font-size: 70px;
-    font-weight: 700;
-    line-height: 76px;
-    background: #bec3cc;
-    padding: 6px;
+    display: grid;
+    grid-template-columns: repeat(4, var(--cell));
+    grid-template-rows: repeat(4, var(--cell));
+    gap: var(--gap);
+    padding: var(--gap);
+    background: #b9bfc9;
+    border-radius: calc(var(--radius) * 1.6);
+    box-shadow: 0 14px 34px rgba(16, 18, 27, 0.2);
+    user-select: none;
+    -webkit-user-select: none;
 }
+
 .letter {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 100px;
-    height: 100px;
+    font-size: calc(var(--cell) * 0.58);
+    font-weight: 700;
+    line-height: 1;
     color: #1f2028;
-    background: #ffffff;
+    background: #fff;
+    border-radius: var(--radius);
+    box-shadow: 0 3px 0 rgba(31, 32, 40, 0.14);
     text-transform: uppercase;
-    border-radius: 8px;
 }
+
+/* --- Таймер --- */
+.timer {
+    font-size: var(--readout);
+    font-weight: 600;
+    line-height: 1;
+    color: var(--text-h);
+    /* Цифры одинаковой ширины — таймер не «дёргается» при отсчёте */
+    font-variant-numeric: tabular-nums;
+}
+
+/* --- Надпись СТОП --- */
+.stop-label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--btn-w);
+    height: var(--btn-h);
+    color: #d92d20;
+    font-size: clamp(30px, calc(var(--cell) * 0.42), 64px);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: 0.06em;
+}
+
+/* --- Кнопка --- */
 .start-button {
-    height: 50px;
-    width: 180px;
+    width: var(--btn-w);
+    height: var(--btn-h);
+    /* Минимальная высота под палец на планшете */
+    min-height: 48px;
     border: none;
+    border-radius: calc(var(--btn-h) * 0.24);
     background: #eaab32;
     color: #fff;
-    font-size: 24px;
+    font-family: inherit;
+    font-size: var(--btn-font);
+    font-weight: 700;
+    /* Не переносить надпись: она должна помещаться в одну строку */
+    white-space: nowrap;
+    letter-spacing: 0.02em;
     cursor: pointer;
-    transition: 0.2s;
+    transition: background-color 0.2s ease, transform 0.08s ease;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
 }
+
 .start-button:hover {
-    background: rgb(197, 138, 27);
+    background: #c58a1b;
 }
 
-.timer {
-    font-size: 50px;
+.start-button:active {
+    transform: scale(0.97);
 }
 
-@media screen and (max-width: 600px) {
-    .board {
-        font-size: 56px;
+.start-button:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+}
+
+/* ---------------------------------------------------------------------
+   Портрет и узкие окна: .panel «растворяется», её содержимое становится
+   частью общей колонки. Порядок задаётся через order, поэтому логотип
+   оказывается над полем, а таймер и кнопка — под ним.
+   --------------------------------------------------------------------- */
+@media (orientation: portrait), (max-width: 639px) {
+    .panel {
+        display: contents;
     }
-    .letter {
-        width: 80px;
-        height: 80px;
+
+    .logo {
+        order: 1;
+    }
+
+    .board {
+        order: 2;
+    }
+
+    .timer {
+        order: 3;
+    }
+
+    .stop-label {
+        order: 4;
+    }
+
+    .start-button {
+        order: 5;
+    }
+}
+
+/* ---------------------------------------------------------------------
+   Альбомная ориентация: поле слева (на всю высоту экрана),
+   логотип и управление — колонкой справа.
+   --------------------------------------------------------------------- */
+@media (orientation: landscape) and (min-width: 640px) {
+    :root {
+        --logo-w: clamp(90px, 16vw, 150px);
+        /* Здесь панель стоит в соседней колонке, поэтому высота поля от её
+           содержимого не зависит — циклической зависимости нет, и таймер с
+           кнопкой можно смело масштабировать от размера клетки. */
+        --readout: clamp(28px, calc(var(--cell) * 0.38), 56px);
+        --btn-h: clamp(48px, calc(var(--cell) * 0.32), 64px);
+        /* Поле ограничено только высотой экрана. Ширина панели и промежуток
+           вычитаются из ширины. */
+        --cell-h: calc((100vh - 2 * var(--wrap-pad) - 8px) / var(--board-units));
+        --cell-h: calc((100dvh - 2 * var(--wrap-pad) - 8px) / var(--board-units));
+        --cell-w: calc((100vw - 2 * var(--wrap-pad) - var(--panel-w) - var(--col-gap) - 8px) / var(--board-units));
+    }
+
+    .wrapper {
+        box-sizing: border-box;
+        display: grid;
+        grid-template-columns: auto var(--panel-w);
+        justify-content: center;
+        align-content: center;
+        justify-items: center;
+        align-items: center;
+        column-gap: var(--col-gap);
+    }
+
+    .board {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    .panel {
+        grid-column: 2;
+        grid-row: 1;
+        width: var(--panel-w);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .start-button {
+        transition: none;
+    }
+}
+
+@media (prefers-color-scheme: dark) {
+    .stop-label {
+        color: #ff6b6b;
+    }
+
+    /* Логотип — тёмный рисунок на прозрачном фоне, и на тёмной теме он
+       практически не читается (контраст ~1.1:1). Подкладываем светлую
+       плашку ровно по границам картинки, поэтому геометрия не меняется. */
+    .logo {
+        background: #fff;
+        border-radius: calc(var(--logo-w) * 0.09);
     }
 }

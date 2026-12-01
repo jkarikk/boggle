@@ -1,59 +1,35 @@
 import {useEffect, useRef, useState} from "react";
+import {formatTime, GAME_DURATION_SECONDS} from "../constants";
 
-const Timer = ({isGameStarted}: {isGameStarted: boolean}) => {
-    const Ref = useRef<number | undefined>(undefined);
-    const [timer, setTimer] = useState('00:00');
-
-    const getDeadTime = (minutes: number, seconds: number) => {
-        let deadline = new Date();
-        if (minutes) deadline.setMinutes(deadline.getMinutes() + minutes);
-        if (seconds) deadline.setSeconds(deadline.getSeconds() + seconds);
-        return deadline;
-    };
-
-    const getTimeRemaining = (e: Date) => {
-        const total = Date.parse(e.toString()) - Date.parse(new Date().toString());
-        const seconds = Math.floor((total / 1000) % 60);
-        const minutes = Math.floor((total / 1000 / 60) % 60);
-        return {
-            total,
-            minutes,
-            seconds
-        };
-    };
+const Timer = ({isGameStarted, onFinish}: {isGameStarted: boolean, onFinish: () => void}) => {
+    const [secondsLeft, setSecondsLeft] = useState(GAME_DURATION_SECONDS);
+    // Держим актуальный колбэк в ref, чтобы интервал перезапускался только при смене isGameStarted.
+    const onFinishRef = useRef(onFinish);
 
     useEffect(() => {
-        if (isGameStarted) {
-            clearTimer(getDeadTime(2, 0))
-        } else {
-            clearInterval(Ref.current);
-            setTimer('02:00')
-        }
-    }, [isGameStarted]);
+        onFinishRef.current = onFinish;
+    }, [onFinish]);
 
-    const startTimer = (e: Date) => {
-        let { total, minutes, seconds } = getTimeRemaining(e);
-        if (total >= 0) {
-            setTimer(
-                (minutes > 9 ? minutes : '0' + minutes) + ':' + (seconds > 9 ? seconds : '0' + seconds)
-            );
-        } else {
-            console.log('stop');
-        }
-    };
+    useEffect(() => {
+        if (!isGameStarted) return;
 
-    const clearTimer = (e: Date) => {
-        setTimer('02:00');
-        if (Ref.current) clearInterval(Ref.current);
+        // Отсчёт идёт от абсолютного дедлайна, поэтому таймер не «плывёт» при throttling вкладки.
+        const deadline = Date.now() + GAME_DURATION_SECONDS * 1000;
         const id = setInterval(() => {
-            startTimer(e);
-        }, 1000);
-        Ref.current = id;
-    };
+            const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+            setSecondsLeft(remaining);
+            if (remaining === 0) {
+                clearInterval(id);
+                onFinishRef.current();
+            }
+        }, 250);
+
+        return () => clearInterval(id);
+    }, [isGameStarted]);
 
     return(
         <div className='timer'>
-            {timer}
+            {formatTime(secondsLeft)}
         </div>
     )
 };

@@ -35,3 +35,13 @@ export const alphabet: AlphabetMap = {
 };
 
 export const rotateAngles: Array<number> = [0, 90, 180, 270];
+
+export const GAME_DURATION_SECONDS = 2 * 60;
+
+export const formatTime = (totalSeconds: number): string => {
+    const safeSeconds = Math.max(0, totalSeconds);
+    const minutes = Math.floor(safeSeconds / 60);
+    const seconds = safeSeconds % 60;
+
+    return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+};
